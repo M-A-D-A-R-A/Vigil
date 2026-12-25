@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A reproducible comparison of Vigil and TrajectDB using storefront and agent spans from the OpenTelemetry Astronomy Shop demo.">
+  <meta property="og:title" content="Vigil and TrajectDB on the OpenTelemetry Demo">
+  <meta property="og:description" content="One million spans, the same replay, and a Vigil indexing failure. Includes the method, trial data, and mixed-signal results.">
+  <meta property="og:type" content="article">
+  <title>Vigil and TrajectDB on the OpenTelemetry Demo</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header class="page">
+    <a class="wordmark" href="../index.html">Vigil</a>
+    <nav aria-label="Main"><a href="index.html" aria-current="page">Benchmarks</a><a href="https://github.com/M-A-D-A-R-A/Vigil">GitHub</a></nav>
+  </header>
+  <main class="page">
+    <article>
+      <h1>Vigil and TrajectDB on the OpenTelemetry Demo</h1>
+      <p class="byline">By the author of Vigil · Benchmarked December 2026</p>
+      <p class="lede">I built Vigil a while back while working on Packtly. I needed a way to collect agent traces and follow them back to the application requests that triggered them. When Future AGI released TrajectDB, I wanted to see how the two handled the same telemetry, from accepting a batch to finding the trace behind a bad AI response. <a href="https://futureagi.com/blog/trajectdb-single-binary-rust-trajectory-engine/">Future AGI’s launch post</a></p>
+      <p>At one million storefront spans, TrajectDB made the full count queryable in <strong>90.32 seconds</strong> versus <strong>221.66 seconds</strong> for Vigil after a fix. It used about one eighth of the live disk space. Vigil accepted spans slightly faster and had a faster p95 lookup after indexing. The first Vigil run timed out with part of its index missing.</p>
+      <p><a href="#million">Million-span burst</a> · <a href="#repeats">Repeated runs</a> · <a href="#paced">Fixed-rate run</a> · <a href="#logging">Logs</a> · <a href="#failures">Failure</a> · <a href="#method">Method</a> · <a href="#data">Data</a></p>
+
+      <section aria-labelledby="million">
+        <h2 id="million">One million storefront spans</h2>
+        <p>One final run per engine. Both received the same OTLP span workload with 32 clients, up to 100 spans per request, and a fresh data directory. TrajectDB used eight server workers.</p>
+        <p><strong>Why this run matters.</strong> A burst of telemetry can fill an ingest queue while engineers are already looking up the affected runs. I measured send rate, time until the full batch could be queried, and read latency during and after the burst. That separates write speed from how soon the evidence is available. Live disk shows the local footprint of keeping that burst on hand.</p>
+        <div class="chart-grid">
+        <figure class="chart">
+          <figcaption><strong>Time until the full count was queryable</strong><span>Lower is better</span></figcaption>
+          <img src="charts/million-visibility.png" alt="Vigil 221.66 seconds. TrajectDB 90.32 seconds." loading="lazy">
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Live disk at the end of the run</strong><span>Lower is better</span></figcaption>
+          <img src="charts/million-disk.png" alt="Vigil 3,537.3 MiB. TrajectDB 411.6 MiB." loading="lazy">
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Trace lookup during writes</strong><span>Lower is better</span></figcaption>
+          <img src="charts/million-live-lookup.png" alt="p95 was 486.46 milliseconds for Vigil and 346.99 milliseconds for TrajectDB." loading="lazy">
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Trace lookup after indexing</strong><span>Lower is better</span></figcaption>
+          <img src="charts/million-lookup.png" alt="p95 was 1.12 milliseconds for Vigil and 5.66 milliseconds for TrajectDB." loading="lazy">
+        </figure>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="One million span results">
+          <table id="scale-table">
+            <caption>Storefront burst on the same Mac</caption>
+            <thead><tr><th scope="col">Metric</th><th scope="col">Vigil</th><th scope="col">TrajectDB</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Accepted spans/s</th><td>11,996</td><td>11,075</td></tr>
+              <tr><th scope="row">Time to full count</th><td>221.66 s</td><td>90.32 s</td></tr>
+              <tr><th scope="row">Trace lookup p95 during writes</th><td>486.46 ms</td><td>346.99 ms</td></tr>
+              <tr><th scope="row">Trace lookup p95 after indexing</th><td>1.12 ms</td><td>5.66 ms</td></tr>
+              <tr><th scope="row">Live disk</th><td>3,537.3 MiB</td><td>411.6 MiB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>An ingest response and a query result mark different milestones. Vigil writes raw data before its SQLite index catches up. The final ingest response arrived after about 83 seconds. The full count became visible about 138 seconds later. TrajectDB finished the write phase and returned the full count at about 90 seconds.</p>
+      </section>
+
+      <section aria-labelledby="repeats">
+        <h2 id="repeats">Repeated storefront and agent tests</h2>
+        <p>Each row is the median of three 100,000-span runs. The agent subset came from the product review service and its downstream spans, including client spans for model requests. The capture contained no separate model-server spans. The number after TrajectDB is its server worker count.</p>
+        <p><strong>Why these runs matter.</strong> Repeating the smaller burst three times gives a sense of what repeats on the same machine. The storefront carries spans from the whole app. The agent slice asks whether the same trade-offs hold when the input comes mostly from the review flow. Holding sender concurrency at 32 while changing TrajectDB from eight to 32 server workers shows what adding server workers buys for this workload.</p>
+        <div class="chart-grid">
+        <figure class="chart">
+          <figcaption><strong>Storefront time to full count</strong><span>Median of three runs</span></figcaption>
+          <img src="charts/repeated-storefront.png" alt="Vigil 9.49 seconds, TrajectDB with eight workers 4.81 seconds, TrajectDB with 32 workers 4.70 seconds." loading="lazy">
+        </figure>
+        <figure class="chart">
+          <figcaption><strong>Agent time to full count</strong><span>Median of three runs</span></figcaption>
+          <img src="charts/repeated-agent.png" alt="Vigil 8.55 seconds, TrajectDB with eight workers 4.98 seconds, TrajectDB with 32 workers 4.81 seconds." loading="lazy">
+        </figure>
+        </div>
+        <p>More server workers changed median time to a complete count by less than 0.2 seconds in either workload. In the storefront test, median write request p95 rose from 217 ms at eight workers to 533 ms at 32. Worker count affects the experience of individual requests even when the batch finishes at about the same time.</p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Repeated span results">
+          <table id="repeat-table">
+            <caption>32 clients and a batch cap of 100</caption>
+            <thead><tr><th scope="col">Workload and engine</th><th scope="col">Spans/s</th><th scope="col">Full count</th><th scope="col">Lookup p95 after indexing</th><th scope="col">Live disk</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Storefront · Vigil</th><td>28,913</td><td>9.49 s</td><td>1.00 ms</td><td>361.0 MiB</td></tr>
+              <tr><th scope="row">Storefront · TrajectDB (8)</th><td>20,895</td><td>4.81 s</td><td>13.76 ms</td><td>37.2 MiB</td></tr>
+              <tr><th scope="row">Storefront · TrajectDB (32)</th><td>21,434</td><td>4.70 s</td><td>13.31 ms</td><td>37.8 MiB</td></tr>
+              <tr><th scope="row">Agent · Vigil</th><td>28,616</td><td>8.55 s</td><td>0.82 ms</td><td>385.6 MiB</td></tr>
+              <tr><th scope="row">Agent · TrajectDB (8)</th><td>20,200</td><td>4.98 s</td><td>13.81 ms</td><td>36.5 MiB</td></tr>
+              <tr><th scope="row">Agent · TrajectDB (32)</th><td>20,912</td><td>4.81 s</td><td>14.70 ms</td><td>36.6 MiB</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="paced">
+        <h2 id="paced">Five minutes at a fixed rate</h2>
+        <p><strong>Why this run matters.</strong> The burst measures how the engines drain a backlog. The fixed-rate run asks whether both can keep up with a steady feed while someone opens a trace. Both received 300,000 spans at a target of 1,000 spans/s and returned the full count after about five minutes. Each engine ran once.</p>
+        <div class="chart-grid">
+        <figure class="chart">
+          <figcaption><strong>Trace lookup during steady writes</strong><span>Same target rate for both engines</span></figcaption>
+          <img src="charts/paced-live-lookup.png" alt="p95 was 17.32 milliseconds for Vigil and 31.49 milliseconds for TrajectDB with eight workers." loading="lazy">
+        </figure>
+        </div>
+        <p>Vigil had the lower lookup p95 while ingesting at this rate. Live disk was 1,090.4 MiB for Vigil and 123.9 MiB for TrajectDB. A five-minute run at one rate gives a snapshot of one load level. Estimating sustained capacity would take longer runs at several rates.</p>
+      </section>
+
+      <section aria-labelledby="logging">
+        <h2 id="logging">Where logs changed the investigation</h2>
+        <p><strong>Why this run matters.</strong> A trace can show that the tool call returned successfully while the answer is still wrong. The mixed workload tests whether the app logs and spans can be brought together to investigate that gap.</p>
+        <p>I enabled the demo’s inaccurate review summary scenario. One affected request had 47 linked records, including repeated log entries. The storefront trace contained 15 spans, and the agent subset contained nine. The agent spans showed no error status. The correlated logs carried markers for the review tool result, injected fault and generated response. These records made it possible to find the steps relevant to the wrong answer.</p>
+        <p>Vigil completed three mixed runs of 100,000 logs and spans, with a median of 8,849 events/s and 11.49 seconds to the full count. Signal changes split some batches below the cap. The TrajectDB v1.13.2 server returned HTTP 404 to the harness’s OTLP/HTTP protobuf <code>POST /v1/logs</code> probe. I excluded mixed ingestion from the head-to-head tables. I’d welcome a documented ingest path from the TrajectDB team so I can repeat that test.</p>
+      </section>
+
+      <section aria-labelledby="failures">
+        <h2 id="failures">The Vigil run that failed</h2>
+        <p><strong>Why this run matters.</strong> A successful ingest response can hide an incomplete index. I checked the raw store against the query API before calling the run complete.</p>
+        <p>The original build acknowledged one million spans. A raw store scan found all one million expected IDs exactly once. Two query checks returned only 619,002 spans. The run missed the five-minute deadline after ingest. Health showed a stale index and 999,232 failed attempts to queue index work. The raw records survived.</p>
+        <div class="chart-grid">
+        <figure class="chart">
+          <figcaption><strong>Original Vigil run that timed out</strong><span>Vigil diagnostic run only</span></figcaption>
+          <img src="charts/vigil-timeout.png" alt="Vigil acknowledged 1,000,000 spans and kept 1,000,000 unique spans in the raw store. The query API returned 619,002 spans." loading="lazy">
+        </figure>
+        </div>
+        <p>Vigil’s automatic rebuild had a 30-second deadline. A diagnostic run let the replay finish and recovered the full count. I also tried a 100 ms per-event queue wait. That run made all spans queryable, but it took 1,883.44 seconds. I removed the queue wait and kept the rebuild fix. The final 221.66-second result comes from that build. The historical downloads include the timeout and the slow run. Both are shown separately from the final matched figures because they used different Vigil builds.</p>
+      </section>
+
+      <section aria-labelledby="method">
+        <h2 id="method">Method and reproduction</h2>
+        <p>I used the official OpenTelemetry Astronomy Shop because its browser, checkout and review services already emit correlated telemetry. Four scripted browser visits generated 1,320 spans and 556 log records. The harness dropped 20 logs without usable trace IDs, leaving records from ten services. It sanitized labels, kept review evidence fingerprints and replayed the records with remapped trace IDs. The million-span workload repeats that capture. <a href="https://opentelemetry.io/docs/demo/">OpenTelemetry Demo documentation</a></p>
+        <p>In May 2026, I ran a standalone Vigil benchmark with 100,000 synthetic log events and 32 concurrent clients, then repeated it after batching SQLite index writes. Those runs measured Vigil’s native log API. This comparison uses replayed OpenTelemetry spans for the matched trials. <a href="https://github.com/M-A-D-A-R-A/Vigil/blob/main/benchmark.md#100k-log-api-benchmark">Earlier Vigil log benchmarks</a></p>
+        <ul>
+          <li><strong>Hardware.</strong> Both engines ran on the same Apple M5 MacBook Pro (Mac17,2) with a 10-core CPU (4 performance cores and 6 efficiency cores) and 16 GB of unified memory. The benchmark ran one engine at a time on macOS ARM64 using loopback.</li>
+          <li><strong>Builds.</strong> Vigil based on <code>f12cb9d</code> with the rebuild fix, and TrajectDB v1.13.2. <a href="https://github.com/future-agi/trajectdb/releases/tag/v1.13.2">TrajectDB release</a></li>
+          <li><strong>Durability and API paths.</strong> Vigil used project authentication, redaction, raw append without explicit per-event sync, and a SQLite index. TrajectDB used <code>--wal-fsync-every 1</code> with local authentication disabled. Each engine answered through its native query API. Live disk includes active data, indexes and write logs.</li>
+          <li><strong>Read checks.</strong> The harness checked the total and sampled matching trace IDs, spans and parent links. After indexing, the lookup p95 uses 50 timed trace reads after three initial reads. During writes, the harness repeatedly queried one trace about every 100 ms. A partial result can occur while that trace is still arriving.</li>
+          <li><strong>Coverage.</strong> These are local replay measurements with a small demo capture remapped at scale. The tests did not cover power loss, long retention or day-long loads.</li>
+        </ul>
+        <p>The harness includes an isolated collector, the browser scenario, commands for each workload and the report generator. <a href="https://github.com/M-A-D-A-R-A/Vigil/tree/feature/agent-traces/benchmarks">Reproduction instructions</a></p>
+      </section>
+
+      <section aria-labelledby="data">
+        <h2 id="data">Download trial data</h2>
+        <ul>
+          <li>Final results include 21 repeated trials, two million-span trials and two paced trials. <a href="../results.csv" download>CSV</a> · <a href="../results.json" download>JSON</a></li>
+          <li>History includes the original Vigil timeout, the TrajectDB comparison and the Vigil queue-wait experiment. <a href="../history/results.csv" download>CSV</a> · <a href="../history/results.json" download>JSON</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+  <footer class="page"><a href="../index.html">Vigil home</a></footer>
+</body>
+</html>

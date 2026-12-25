@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Vigil is a local tool for logs, distributed traces and agent runs.">
+  <title>Vigil · Local observability</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="page">
+    <a class="wordmark" href="index.html" aria-current="page">Vigil</a>
+    <nav aria-label="Main"><a href="benchmarks/index.html">Benchmarks</a><a href="https://github.com/M-A-D-A-R-A/Vigil">GitHub</a></nav>
+  </header>
+  <main class="page">
+    <h1>Logs, traces, and agent runs on your machine</h1>
+    <p class="lede">Vigil is an open-source observability tool for local development. Follow a trace ID from the browser through your backend to the agent and its tools.</p>
+    <p><a class="button" href="https://github.com/M-A-D-A-R-A/Vigil/releases">Download Vigil</a></p>
+    <section>
+      <h2>Get started</h2>
+      <p>Put the release binary on your PATH and start Vigil on loopback.</p>
+      <pre><code>VIGIL_ADDR=127.0.0.1:8080 vigil serve</code></pre>
+      <p>In a second terminal, initialize a project and print a sample ingest command.</p>
+      <pre><code>vigil init -project my-app
+vigil ingest-command</code></pre>
+      <p>Open <a href="http://127.0.0.1:8080">the local UI</a> to inspect events. For an instrumented app, see the <a href="https://github.com/M-A-D-A-R-A/Vigil#first-run">OpenTelemetry setup</a>.</p>
+    </section>
+    <section>
+      <h2>From the engineering blog</h2>
+      <p><a href="benchmarks/index.html">Vigil and TrajectDB on the OpenTelemetry Demo</a></p>
+      <p>Two engines, the same storefront spans, and the Vigil indexing failure that showed up at one million spans.</p>
+    </section>
+  </main>
+  <footer class="page"><a href="https://github.com/M-A-D-A-R-A/Vigil">Vigil on GitHub</a></footer>
+</body>
+</html>
