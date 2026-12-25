@@ -4,6 +4,10 @@ Vigil is a local-first observability box for side projects. It gives you a built
 
 > Vigil is early alpha. It is designed first for local and trusted-network use, not internet-exposed production deployments.
 
+## Benchmark lab
+
+[Reproduce the storefront and agent experiments](benchmarks/README.md) or run `make lab-preview` and open http://127.0.0.1:8099/benchmarks/ to read the comparison. The lab uses separate databases and a local mock LLM.
+
 ## Project Status
 
 - [Roadmap](ROADMAP.md) - where the project is going

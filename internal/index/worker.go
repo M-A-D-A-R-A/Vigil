@@ -17,6 +17,8 @@ const (
 )
 
 type Worker struct {
+	background     context.Context
+	cancel         context.CancelFunc
 	store          *sqlite.Store
 	raw            *raw.Store
 	queue          chan *event.StoredEvent
@@ -48,12 +50,15 @@ type drainResult struct {
 }
 
 func NewWorker(store *sqlite.Store, rawStore *raw.Store) *Worker {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Worker{
-		store:   store,
-		raw:     rawStore,
-		queue:   make(chan *event.StoredEvent, 256),
-		rebuild: make(chan rebuildRequest, 1),
-		stop:    make(chan struct{}),
+		background: ctx,
+		cancel:     cancel,
+		store:      store,
+		raw:        rawStore,
+		queue:      make(chan *event.StoredEvent, 256),
+		rebuild:    make(chan rebuildRequest, 1),
+		stop:       make(chan struct{}),
 	}
 }
 
@@ -64,6 +69,7 @@ func (w *Worker) Start() {
 }
 
 func (w *Worker) Close() {
+	w.cancel()
 	close(w.stop)
 	w.wg.Wait()
 }
@@ -211,9 +217,8 @@ func (w *Worker) handleRebuild(request rebuildRequest) {
 func (w *Worker) performRebuild(request rebuildRequest) error {
 	ctx := request.ctx
 	if ctx == nil {
-		timeoutCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		ctx = timeoutCtx
+		// A complete replay can take minutes on a large store. Shutdown cancels it.
+		ctx = w.background
 	}
 
 	if request.reset {

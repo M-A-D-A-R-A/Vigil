@@ -69,3 +69,38 @@ seed-sample:
 
 bench:
 	@env $(GO_ENV) go run ./cmd/vigil-bench $(ARGS)
+
+# Isolated comparison lab. No existing Vigil or demo database is reused.
+LAB := benchmarks/work
+LAB_PY := benchmarks/.venv/bin/python
+CAPTURE ?= $(LAB)/capture
+REPORT_FILES ?= $(LAB)/review.jsonl
+.PHONY: lab-setup lab-build lab-capture lab-smoke lab-review lab-scale lab-full lab-recovery lab-soak lab-incident lab-report lab-test lab-preview
+
+lab-setup:
+	python3 -m venv benchmarks/.venv
+	$(LAB_PY) -m pip install -r benchmarks/requirements.txt
+	$(LAB_PY) -m playwright install chromium --only-shell
+
+lab-build: build
+	@env $(GO_ENV) go build -o bin/replay ./benchmarks
+
+lab-capture:
+	@test -n "$(DEMO)" || (echo 'Set DEMO to the OTel demo checkout'; exit 1)
+	$(LAB_PY) benchmarks/capture.py "$(DEMO)" "$(CAPTURE)"
+
+lab-smoke lab-review lab-full lab-recovery lab-scale lab-soak: lab-build
+	$(LAB_PY) benchmarks/lab.py $(@:lab-%=%) "$(CAPTURE)" "$(LAB)/$(@:lab-%=%).jsonl"
+
+lab-incident: lab-build
+	$(LAB_PY) benchmarks/investigate.py "$(CAPTURE)"
+
+lab-report:
+	$(LAB_PY) benchmarks/report.py $(REPORT_FILES)
+
+lab-test:
+	@env $(GO_ENV) go test ./benchmarks
+	$(LAB_PY) -m unittest discover -s benchmarks
+
+lab-preview:
+	python3 -m http.server 8099 --bind 127.0.0.1 --directory site

@@ -1,5 +1,7 @@
 # Benchmarks
 
+For the separate OTLP multi-service and agent experiments, see the [benchmark lab](benchmarks/README.md) and [individual results](site/results.csv). The JSON log tests below use a different workload.
+
 This file tracks local benchmark runs for Vigil's log pipeline.
 
 ## 100k Log API Benchmark
